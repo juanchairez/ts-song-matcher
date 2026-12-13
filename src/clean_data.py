@@ -49,9 +49,18 @@ def run_cleaning() -> pd.DataFrame:
     # 1. Filtrar prólogos, llamadas y pistas habladas
     df = df[~df["title"].str.contains(NON_SONG_PATTERNS, na=False)].copy()
 
-    # 2. Limpiar letras y descartar pistas sin contenido suficiente
+    # 2. Limpiar letras y descartar pistas sin contenido o escritas en prosa (notas/cartas)
     df["lyrics"] = df["lyrics"].apply(clean_lyrics)
     df = df[df["lyrics"].str.len() > 80].copy()
+
+    def is_verse_structure(text: str) -> bool:
+        lines = [l.strip() for l in text.splitlines() if l.strip()]
+        if len(lines) < 6:
+            return False
+        avg_line_len = sum(len(l) for l in lines) / len(lines)
+        return avg_line_len < 95
+
+    df = df[df["lyrics"].apply(is_verse_structure)].copy()
 
     # 3. Normalizar llave, excluir casos puntuales y deduplicar por Era
     df["title_key"] = df["title"].apply(normalize_title_key)

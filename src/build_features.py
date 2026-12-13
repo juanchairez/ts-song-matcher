@@ -17,7 +17,6 @@ def extract_semantic_snippet(lyrics: str, title: str, model: SentenceTransformer
     if len(clean_lines) < 2:
         return clean_lines[0] if clean_lines else lines[0][:120]
 
-    # Ventana deslizante de tamaño 2 con stride 1
     candidates = []
     seen = set()
     for i in range(len(clean_lines) - 1):
@@ -47,27 +46,56 @@ def extract_semantic_snippet(lyrics: str, title: str, model: SentenceTransformer
     return candidates[int(np.argmax(scores))]
 
 
+def compute_lyric_emotions(embeddings: np.ndarray, model: SentenceTransformer) -> pd.DataFrame:
+    """
+    Calcula afinidad relativa [joy, sadness, anger] usando anclas de vibra
+    lírica y energía musical, evitando que 'neutral' absorba el puntaje.
+    """
+    emotion_anchors = {
+        "joy": (
+            "Upbeat carefree pop dance anthem, smiling, laughing, shaking off haters, "
+            "having fun at a party, feeling young, free, excited and joyful."
+        ),
+        "sadness": (
+            "Heartbreaking slow acoustic ballad, crying alone, grief, loss, longing, "
+            "nostalgia, feeling broken, lonely and melancholic."
+        ),
+        "anger": (
+            "Fierce revenge anthem, furious betrayal, payback, karma, standing up "
+            "against enemies, dramatic confrontation and unapologetic power."
+        ),
+    }
+
+    labels = list(emotion_anchors.keys())
+    anchor_vecs = model.encode(list(emotion_anchors.values()), normalize_embeddings=True)
+
+    sims = np.matmul(embeddings, anchor_vecs.T)
+    exp_sims = np.exp((sims - np.max(sims, axis=1, keepdims=True)) / 0.08)
+    probs = np.round(exp_sims / np.sum(exp_sims, axis=1, keepdims=True), 4)
+
+    return pd.DataFrame(probs, columns=labels)
+
+
 def run_feature_engineering() -> None:
     input_path = PROCESSED_DIR / "discography_clean.csv"
     if not input_path.exists():
         raise FileNotFoundError("Ejecuta primero clean_data.py")
 
     df = pd.read_csv(input_path)
-    print(f"\nCargando modelo {MODEL_NAME}...")
+    print(f"\nCargando modelo de embeddings {MODEL_NAME}...")
     model = SentenceTransformer(MODEL_NAME)
 
-    texts = [
-        f"Song: {row.title} ({row.era_name}). Lyrics: {row.lyrics[:1500]}"
-        for row in df.itertuples()
-    ]
-
-    print(f"Generando embeddings para {len(df)} canciones...")
+    lyrics_only = [row.lyrics[:1800] for row in df.itertuples()]
+    print(f"Generando embeddings puros para {len(df)} canciones...")
     embeddings = model.encode(
-        texts,
+        lyrics_only,
         batch_size=32,
         show_progress_bar=True,
         normalize_embeddings=True
     ).astype(np.float32)
+
+    emotion_df = compute_lyric_emotions(embeddings, model)
+    df = pd.concat([df, emotion_df], axis=1)
 
     print("Extrayendo el verso más significativo de cada canción...")
     df["lyric_snippet"] = [
@@ -79,15 +107,18 @@ def run_feature_engineering() -> None:
     np.save(emb_path, embeddings)
 
     public_cols = [
-        "song_id", "era_id", "era_name", "year",
-        "hex_color", "title", "lyric_snippet", "genius_url"
+        "song_id", "era_id", "era_name", "year", "hex_color",
+        "title", "joy", "sadness", "anger", "lyric_snippet", "genius_url"
     ]
     meta_path = PROCESSED_DIR / "songs_metadata.csv"
     df[public_cols].to_csv(meta_path, index=False, encoding="utf-8")
 
-    print(f"\nArtefactos listos:")
-    print(f" - Metadatos públicos: {meta_path}")
-    print(f" - Matriz vectorial:   {emb_path} {embeddings.shape}")
+    print("\nTop 5 canciones con mayor JOY:")
+    print(df.nlargest(5, "joy")[["title", "era_name", "joy", "sadness"]].to_string(index=False))
+    print("\nTop 5 canciones con mayor SADNESS:")
+    print(df.nlargest(5, "sadness")[["title", "era_name", "sadness", "joy"]].to_string(index=False))
+    print("\nTop 5 canciones con mayor ANGER:")
+    print(df.nlargest(5, "anger")[["title", "era_name", "anger", "sadness"]].to_string(index=False))
 
 
 if __name__ == "__main__":

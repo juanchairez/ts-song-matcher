@@ -6,6 +6,7 @@ RAW_DIR = BASE_DIR / "data" / "raw"
 PROCESSED_DIR = BASE_DIR / "data" / "processed"
 
 MODEL_NAME = "paraphrase-multilingual-MiniLM-L12-v2"
+EMOTION_MODEL_NAME = "j-hartmann/emotion-english-distilroberta-base"
 
 DISCOGRAPHY_CATALOG = [
     {
@@ -109,13 +110,15 @@ DISCOGRAPHY_CATALOG = [
 NON_SONG_PATTERNS = re.compile(
     r"(\bprologue\b|\bepilogue\b|\bforeword\b|\bliner notes\b|\bpoem\b|"
     r"\bbooklet\b|\bcover art\b|\btracklist\b|\bin summation\b|\bcredits\b|"
-    r"\bvoice memo\b|\bphone call\b|\binterview\b|\bspeech\b|\bskit\b|\bintro\b)",
+    r"\bvoice memo\b|\bphone call\b|\binterview\b|\bspeech\b|\bskit\b|\bintro\b|"
+    r"\bmessage from\b)",
     flags=re.IGNORECASE
 )
 
 EXCLUDED_TITLE_KEYS = {
     "taylors phone call with tim mcgraw",
     "phone call with tim mcgraw",
+    "a message from taylor",
 }
 
 OPTION_PROMPTS = {
