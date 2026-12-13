@@ -1,4 +1,8 @@
 .env
-.vscode
-.pychache
-data/raw
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+data/raw/
+data/processed/discography_clean.csv
+.vscode/
